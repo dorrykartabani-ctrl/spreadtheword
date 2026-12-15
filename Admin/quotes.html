@@ -56,7 +56,7 @@
     .mode-card { border: 2px solid #efeee7; border-radius: 12px; padding: 16px; text-align: center; cursor: pointer; transition: all 0.2s; background: #ffffff; color: #5e6059; }
     .mode-card:hover { border-color: #c0c0b8; }
     .mode-card.active { border-color: #3d6285; background: #3d6285; color: #ffffff; }
-    .phone-mockup { width: 100%; max-width: 280px; margin: 0 auto; aspect-ratio: 9/19; border-radius: 32px; border: 8px solid #0e0e0c; background: #1a1a18; position: relative; overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,0.15); }
+    .phone-mockup { width: 100%; max-width: 340px; margin: 0 auto; aspect-ratio: 9/19; border-radius: 32px; border: 8px solid #0e0e0c; background: #1a1a18; position: relative; overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,0.15); }
     .phone-notch { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 110px; height: 20px; background: #0e0e0c; border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; z-index: 20; }
   </style>
 </head>
@@ -233,9 +233,9 @@
               <label class="form-label">Font Size</label>
               <select id="quoteFontSize" class="form-input" onchange="updatePreview()">
                 <option value="">Default</option>
-                <option value="48px">Small</option>
-                <option value="72px">Large</option>
-                <option value="90px">Extra Large</option>
+                <option value="65px">Small</option>
+                <option value="100px">Large</option>
+                <option value="125px">Extra Large</option>
               </select>
               <p class="text-[10px] text-outline font-medium mt-1">Sized for the final shared image (1080px wide). The preview and home screen automatically scale this down to fit.</p>
             </div>
@@ -410,6 +410,7 @@ var supabaseClient = supabase.createClient(
 
 let publishMode = 'live';
 let editQuoteId = null;
+let isDuplicateMode = false;
 let allAvailableCategories = ['General', 'Faith', 'Hope', 'Courage', 'Wisdom', 'Mission', 'Declaration'];
 let selectedCategories = ['General'];
 const coreCategories = ['General', 'Faith', 'Hope', 'Courage', 'Wisdom', 'Mission'];
@@ -478,9 +479,18 @@ async function init() {
     
     const urlParams = new URLSearchParams(window.location.search);
     editQuoteId = urlParams.get('edit');
+    const duplicateId = urlParams.get('duplicate');
     if (editQuoteId) {
       document.getElementById('pageTitle').textContent = 'Edit Quote';
       await loadEditData(editQuoteId);
+    } else if (duplicateId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(duplicateId)) {
+      // Copy mode: pre-fill everything from the source quote (campaign, categories,
+      // hashtags, fonts, background, dates) but leave editQuoteId null — so Save
+      // creates a brand-new quote instead of overwriting the original.
+      isDuplicateMode = true;
+      document.getElementById('pageTitle').textContent = 'Copy Quote';
+      await loadEditData(duplicateId);
+      selectMode('draft');
     } else {
       renderCategoryChips();
       renderHashtags();
@@ -828,7 +838,7 @@ function selectMode(mode) {
   const statusPreview = document.getElementById('statusLabelPreview');
   const modeNames = { live: 'Live on Homepage', scheduled: 'Scheduled Quote', library: 'Library Quote', draft: 'Private Draft' };
   
-  if (btnText) btnText.textContent = editQuoteId ? 'Save Changes' : (mode === 'live' ? 'Publish Live Now' : 'Create Quote');
+  if (btnText) btnText.textContent = editQuoteId ? 'Save Changes' : (isDuplicateMode ? 'Create Copy' : (mode === 'live' ? 'Publish Live Now' : 'Create Quote'));
   if (statusPreview) statusPreview.textContent = modeNames[mode] || mode;
 }
 
@@ -874,7 +884,7 @@ function updatePreview() {
     const textEl = document.getElementById('previewText');
     // Font size is stored sized for the final 1080px-wide shared image. Scale it down to
     // whatever width this mockup actually renders at, so the preview matches the real post.
-    const refFontSize = parseInt(document.getElementById('quoteFontSize').value) || 60;
+    const refFontSize = parseInt(document.getElementById('quoteFontSize').value) || 80;
     const mockupEl = document.querySelector('.phone-mockup');
     const mockupWidth = mockupEl ? mockupEl.offsetWidth : 280;
     textEl.style.fontSize = ((refFontSize / 1080) * mockupWidth) + 'px';
