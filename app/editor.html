@@ -106,7 +106,7 @@
 
   <!-- HIDDEN NATIVE FILE INPUTS (ACCESSIBLE IN BOTH STEPS) -->
   <input type="file" id="selfieCameraInput" accept="image/*" capture="user" class="hidden" onchange="handleDeviceMedia(event)">
-  <input type="file" id="phoneGalleryInput" accept="image/*,video/mp4,video/quicktime,video/webm" class="hidden" onchange="handleDeviceMedia(event)">
+  <input type="file" id="phoneGalleryInput" accept="image/*" class="hidden" onchange="handleDeviceMedia(event)">
 
   <!-- FLOATING FEEDBACK TOAST -->
   <div id="studioToast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-on-surface text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 opacity-0 pointer-events-none transition-opacity duration-300">
@@ -380,11 +380,11 @@
                 <span class="material-symbols-outlined text-[18px]">photo_camera</span> Take Selfie
               </button>
               <button onclick="document.getElementById('phoneGalleryInput').click()" class="p-3 rounded-xl border border-surface-c bg-surface-low hover:bg-surface-c flex items-center justify-center gap-2 text-on-surface font-headline font-bold text-xs transition-colors">
-                <span class="material-symbols-outlined text-[18px]">add_photo_alternate</span> Upload Media
+                <span class="material-symbols-outlined text-[18px]">add_photo_alternate</span> Upload Photo
               </button>
             </div>
             <button onclick="openMediaModal()" class="w-full mt-2 p-2.5 rounded-xl border border-surface-c bg-white hover:border-primary flex items-center justify-center gap-1.5 text-primary font-headline font-bold text-xs transition-colors">
-              <span class="material-symbols-outlined text-[16px]">photo_library</span> Browse GSTW Media Library
+              <span class="material-symbols-outlined text-[16px]">photo_library</span> Browse GSTW Media Library (Photos & Videos)
             </button>
           </div>
 
@@ -465,7 +465,7 @@
       <div class="flex justify-between items-center border-b border-surface-c pb-3">
         <div>
           <h3 class="font-headline font-bold text-base text-on-surface">Personalize Background</h3>
-          <p class="text-[11px] text-on-surface-variant">Choose a photo or video to place behind today's Word</p>
+          <p class="text-[11px] text-on-surface-variant">Choose a photo to place behind today's Word</p>
         </div>
         <button onclick="closeCameraChoiceModal()" class="text-outline"><span class="material-symbols-outlined">close</span></button>
       </div>
@@ -486,7 +486,7 @@
             <span class="material-symbols-outlined text-[22px]">add_photo_alternate</span>
           </div>
           <div>
-            <p class="font-headline font-bold text-sm text-on-surface">Upload Photo or Video</p>
+            <p class="font-headline font-bold text-sm text-on-surface">Upload Photo</p>
             <p class="text-[11px] text-on-surface-variant">Pick from your phone or computer gallery</p>
           </div>
         </button>
@@ -650,6 +650,15 @@
 
     // Media background
     let isVideoBg = false;
+    // 'quote'   = the quote's own background set by the admin (photo or video)
+    // 'user'    = a photo the user just uploaded from their device (photos only — device
+    //             video upload is intentionally not offered; see handleDeviceMedia())
+    // 'library' = picked from the Media Library (photo or video)
+    // 'solid'   = solid color fallback
+    // Photos always get the app's quote text drawn on top. Videos never do, regardless of
+    // source — see drawCanvas()'s isVideoBg check. Any text on a video must be baked in
+    // beforehand by whoever uploaded it (admin on the quote, or admin into the Media Library).
+    let bgSource = 'quote';
     const bgVideo = document.createElement('video');
     bgVideo.muted = true; bgVideo.loop = true; bgVideo.playsInline = true; bgVideo.crossOrigin = 'anonymous';
     const bgImage = new Image();
@@ -925,8 +934,9 @@
     // ════════════════════════════════════════════
     // BACKGROUND HANDLERS (SELFIE / GALLERY / VIDEO)
     // ════════════════════════════════════════════
-    function loadBackgroundMedia(url) {
+    function loadBackgroundMedia(url, source) {
       if (!url) return;
+      bgSource = source || 'quote';
       if (isVideoUrl(url)) {
         isVideoBg = true;
         bgVideo.src = url;
@@ -941,23 +951,28 @@
       drawCanvas();
     }
 
+    // Device uploads are photos only. Our own text can't be added to a video reliably, so a
+    // user-uploaded video would just be a blank, unedited pass-through with no benefit over
+    // sharing it directly from their phone — there's no reason to route it through the app.
+    // Pre-made video backgrounds (already finished, text baked in if wanted) still come from
+    // the admin-curated Media Library, selected via selectMedia().
     function handleDeviceMedia(event) {
       const file = event.target.files?.[0];
+      event.target.value = '';
       if (!file) return;
-      const objUrl = URL.createObjectURL(file);
       if (file.type.startsWith('video/')) {
-        isVideoBg = true;
-        bgVideo.src = objUrl;
-        bgVideo.play().catch(() => {});
-      } else {
-        isVideoBg = false;
-        bgVideo.pause();
-        bgImage.src = objUrl;
-        bgImage.onload = () => drawCanvas();
+        showToast('Video uploads aren\u2019t supported here \u2014 pick a photo, or browse the Media Library for ready-made video backgrounds.', true);
+        return;
       }
+      const objUrl = URL.createObjectURL(file);
+      bgSource = 'user';
+      isVideoBg = false;
+      bgVideo.pause();
+      bgImage.src = objUrl;
+      bgImage.onload = () => drawCanvas();
       updateTextTabAvailability();
       drawCanvas();
-      showToast(isVideoBg ? '🎬 Video applied! It\'s shared exactly as uploaded.' : '✨ Photo applied! Now customize your quote.');
+      showToast('✨ Photo applied! Now customize your quote.');
       if (currentStep === 1) {
         goToStep(2);
       }
@@ -965,6 +980,7 @@
 
     function setSolidBg(hex) {
       isVideoBg = false;
+      bgSource = 'solid';
       bgVideo.pause();
       bgImage.src = '';
       solidColor = hex;
@@ -1009,9 +1025,12 @@
         ctx.fillRect(0, 0, w, h);
       }
 
-      // A video background is a finished, self-contained asset — the admin bakes any text/
-      // branding directly into the video, so the Studio never draws its own text/watermark
-      // overlay on top of one (and skips the dim overlay too, since there's no text to protect).
+      // No video background gets a burned-in text layer, regardless of source. An admin's
+      // "quote" video is a finished, self-contained asset with text already baked in by them.
+      // A user-uploaded/library video can't reliably get text burned into its pixels in a
+      // browser — canvas-recording (MediaRecorder + captureStream) silently fails on many
+      // iOS versions, so attempting it just produces a textless share. Videos are shared as
+      // the original file; the verse itself still travels as the post caption.
       if (isVideoBg) return;
 
       // 2. Dim Overlay
@@ -1168,7 +1187,7 @@
     }
     function switchTab(tab) {
       if (tab === 'font' && isVideoBg) {
-        showToast('Video backgrounds already have their text baked in — nothing to style here.');
+        showToast('Videos share exactly as uploaded — nothing to style here. The verse still travels as the caption.');
         tab = 'photo';
       }
       ['photo', 'font', 'caption'].forEach(t => {
@@ -1177,14 +1196,15 @@
       });
     }
 
-    // The Text & Style tab is meaningless for a video background (it's a finished asset with
-    // any text already baked in by the admin) — grey it out and steer away from it.
+    // The Text & Style tab is meaningless for any video background — videos are never edited
+    // by the app, whether set by the admin on the quote itself or picked from the Media
+    // Library. Any text has to be baked in beforehand (e.g. in CapCut) by whoever added it.
     function updateTextTabAvailability() {
       const btn = document.getElementById('tab-btn-font');
       if (!btn) return;
       if (isVideoBg) {
         btn.classList.add('opacity-40', 'pointer-events-none');
-        btn.title = 'Video backgrounds already have their text baked in — nothing to style here.';
+        btn.title = 'Videos share exactly as uploaded — nothing to style here.';
         if (!document.getElementById('tab-font').classList.contains('hidden')) switchTab('photo');
       } else {
         btn.classList.remove('opacity-40', 'pointer-events-none');
@@ -1287,6 +1307,34 @@
       return new Blob([arr], { type: mime });
     }
 
+    // NOTE: we deliberately do NOT attempt to re-encode video client-side (e.g. via
+    // MediaRecorder + canvas.captureStream) to burn text into it. That combo is unreliable
+    // across iOS Safari versions — many reject every video codec outright — and silently
+    // failing to a textless share is worse than never attempting it. Every video (admin or
+    // user-sourced) shares as the original file; the verse travels as the post caption.
+
+    // Meta/Facebook App ID for Instagram Stories' "back to app" attribution chip (optional —
+    // Stories sharing still works without it, just without the attribution button).
+    const META_APP_ID = '1236954042153972';
+
+    // Best-effort direct hand-off into Instagram's native Stories composer with our image
+    // pre-loaded as the background (iOS only; requires the Instagram app). This writes the
+    // image to the system pasteboard, then deep-links in — no generic share-sheet tap needed.
+    // Falls back silently (returns false) wherever the platform/browser doesn't support it,
+    // so callers should fall through to the normal share flow.
+    async function tryInstagramStoriesDirect(imageBlob) {
+      const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+      if (!isIOS || !imageBlob || !window.ClipboardItem || !navigator.clipboard?.write) return false;
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': imageBlob })]);
+      } catch (e) {
+        return false;
+      }
+      const qs = META_APP_ID ? `?source_application=${encodeURIComponent(META_APP_ID)}` : '';
+      window.location.href = `instagram-stories://share${qs}`;
+      return true;
+    }
+
     async function postToPlatform(slug) {
       const caption = buildCaption();
       closePlatformModal();
@@ -1309,7 +1357,9 @@
       let shareFile = null;
 
       // Build the actual media file first — it must ride along WITH the message, not sit
-      // as a separate manual download next to it.
+      // as a separate manual download next to it. Videos always share the original file
+      // untouched (admin's are a finished asset; user/library clips can't reliably get text
+      // burned into their pixels in a browser) — the verse itself travels as the caption.
       if (isVideoBg) {
         try {
           const resp = await fetch(bgVideo.src);
@@ -1328,9 +1378,23 @@
         }
       }
 
+      // Instagram gets a direct hand-off into its own Stories composer (pre-loaded with our
+      // image as the background) instead of the generic OS share sheet — only applies to
+      // images, since Stories' pasteboard hand-off doesn't carry video. Silently skipped
+      // (returns false) when unsupported, so it falls through to the normal paths below.
+      if (slug === 'instagram' && !isVideoBg && shareFile) {
+        const opened = await tryInstagramStoriesDirect(shareFile);
+        if (opened) {
+          await logQuoteShare(slug);
+          setTimeout(() => goToSuccessPage(successImgSrc, slug), 400);
+          return;
+        }
+      }
+
       // Preferred mobile path: native share sheet WITH the media attached. URL-based share
       // intents (sms:, whatsapp://send?text=) are text-only — the image/video would be
-      // silently left behind, which is exactly the bug this avoids.
+      // silently left behind, which is exactly the bug this avoids. This is also what
+      // surfaces Facebook's own native Feed/Story/Groups chooser when Facebook is installed.
       if (slug !== 'download' && isMobile && shareFile && navigator.canShare && navigator.canShare({ files: [shareFile] })) {
         try {
           await navigator.share({ files: [shareFile], title: 'Go Spread The Word', text: caption });
@@ -1466,9 +1530,9 @@
     }
 
     function selectMedia(url) {
-      loadBackgroundMedia(url);
+      loadBackgroundMedia(url, 'library');
       closeMediaModal();
-      showToast('✨ Background applied! Now customize your quote.');
+      showToast(isVideoUrl(url) ? '🎬 Video applied! It shares as-is — the verse travels as the caption.' : '✨ Background applied! Now customize your quote.');
       if (currentStep === 1) {
         goToStep(2);
       }
@@ -1477,5 +1541,5 @@
     window.addEventListener('DOMContentLoaded', init);
   </script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6a9a73a1cb4328d',t:'MTc5NzM4MTgwMA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6a9a73a1cb4328d',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6fc5a54bfc55c09',t:'MTc5ODI0ODk2OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6fc5a54bfc55c09',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
