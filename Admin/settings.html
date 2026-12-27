@@ -246,6 +246,12 @@
             <p class="font-body text-outline mt-1" style="font-size:11px;">Where users manage billing and cancel</p>
           </div>
 
+          <div>
+            <label class="font-body text-on-surface-variant block mb-1.5" style="font-size:11px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;">Default Payment Link</label>
+            <input id="stripePaymentLink" type="url" placeholder="https://buy.stripe.com/..." class="form-input w-full rounded-lg px-3 py-2.5 font-body placeholder:text-outline-variant" style="font-size:13px;">
+            <p class="font-body text-outline mt-1" style="font-size:11px;">The "Upgrade" button opens this. Must be an active Stripe Payment Link — test it yourself after saving, Stripe can deactivate links.</p>
+          </div>
+
           <div class="bg-primary-container/15 rounded-lg p-3 flex items-start gap-2">
             <span class="material-symbols-outlined text-primary flex-shrink-0" style="font-size:18px;">info</span>
             <p class="font-body text-primary" style="font-size:12px;line-height:18px;">
@@ -480,6 +486,7 @@ async function loadSettings() {
       else if (s.id === 'default_publish_time') el = document.getElementById('defaultPublishTime')
       else if (s.id === 'stripe_public_key') el = document.getElementById('stripePublicKey')
       else if (s.id === 'stripe_portal_link') el = document.getElementById('stripePortalLink')
+      else if (s.id === 'stripe_payment_link') el = document.getElementById('stripePaymentLink')
       else if (s.id === 'app_version') el = document.getElementById('appVersion')
       if (el && s.value) el.value = s.value
     })
@@ -502,6 +509,7 @@ async function loadSettings() {
 async function checkStripeStatus() {
   var pubKey = document.getElementById('stripePublicKey').value.trim()
   var portalLink = document.getElementById('stripePortalLink').value.trim()
+  var paymentLink = document.getElementById('stripePaymentLink').value.trim()
 
   // Check if any tier has a Stripe price configured (see Admin → Tiers)
   var hasTierLink = allTiers.some(function(t) { return !!t.stripe_price_id })
@@ -511,14 +519,15 @@ async function checkStripeStatus() {
 
   var hasKey = pubKey && pubKey.length > 10
   var hasPortal = portalLink && portalLink.indexOf('stripe.com') > -1
+  var hasPayment = paymentLink && paymentLink.indexOf('stripe.com') > -1
 
-  if (hasKey && hasPortal && hasTierLink) {
+  if (hasKey && hasPortal && hasPayment && hasTierLink) {
     dot.className = 'status-dot'
     dot.style.background = '#3d6285'
     text.textContent = 'Stripe fully configured — all systems ready'
     text.className = 'font-body font-semibold text-primary'
     text.style.fontSize = '12px'
-  } else if (hasKey || hasPortal || hasTierLink) {
+  } else if (hasKey || hasPortal || hasPayment || hasTierLink) {
     dot.className = 'status-dot'
     dot.style.background = '#41637c'
     text.textContent = 'Stripe partially configured — some setup needed'
@@ -578,7 +587,8 @@ async function saveStripeSettings(btn) {
   if (btn) btn.classList.add('saving')
   await Promise.all([
     saveSetting('stripe_public_key', document.getElementById('stripePublicKey').value.trim()),
-    saveSetting('stripe_portal_link', document.getElementById('stripePortalLink').value.trim())
+    saveSetting('stripe_portal_link', document.getElementById('stripePortalLink').value.trim()),
+    saveSetting('stripe_payment_link', document.getElementById('stripePaymentLink').value.trim())
   ])
   if (btn) btn.classList.remove('saving')
   markSaved(btn)
@@ -648,5 +658,6 @@ async function init() {
 
 init()
 </script>
-</body>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a705522a3989a967',t:'MTc5ODM0MzAwNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a705522a3989a967',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
