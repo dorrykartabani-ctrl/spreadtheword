@@ -563,14 +563,20 @@
 
         userProfile = profile || {};
 
-        // Live Stats
+        // Live Stats — profiles.total_shares is never actually incremented anywhere in the
+        // app, so it always reads 0; the `shares` table is the real source of truth. Without
+        // this fix, any badge requiring a share-count milestone could never unlock for anyone.
         var recruitRes = await supabaseClient
           .from('profiles')
           .select('id', { count: 'exact', head: true })
           .eq('referred_by', currentUser.id);
+        var sharesRes = await supabaseClient
+          .from('shares')
+          .select('id', { count: 'exact', head: true })
+          .eq('user_id', currentUser.id);
 
         var recruits = recruitRes.count || 0;
-        var shares = userProfile.total_shares || 0;
+        var shares = sharesRes.count || 0;
 
         // Parallel Database Fetch
         var [
