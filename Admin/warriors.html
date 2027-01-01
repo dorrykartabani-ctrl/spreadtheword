@@ -678,10 +678,30 @@ async function loadUsers() {
     return u.id && (u.email || u.full_name);
   });
 
+  // profiles.total_shares is never actually incremented anywhere in the app — the `shares`
+  // table is the real source of truth. Overwrite it in-memory with a live-computed count so
+  // every existing call site that already reads user.total_shares (the list column, sorting,
+  // the detail modal, the avatar-stage rank calculation) is correct with no further changes.
+  await attachLiveShareCounts(allUsers);
+
   populateCountryFilter();
   populateLevelFilter();
   renderStats();
   applyFilters();
+}
+
+async function attachLiveShareCounts(users) {
+  try {
+    var r = await supabaseClient.from('shares').select('user_id');
+    var counts = {};
+    (r.data || []).forEach(function (s) {
+      if (!s.user_id) return;
+      counts[s.user_id] = (counts[s.user_id] || 0) + 1;
+    });
+    users.forEach(function (u) { u.total_shares = counts[u.id] || 0; });
+  } catch (e) {
+    console.error('Failed to load live share counts:', e);
+  }
 }
 
 function populateCountryFilter() {
