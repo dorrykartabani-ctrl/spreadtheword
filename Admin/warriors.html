@@ -111,6 +111,7 @@
     .status-admin{background:rgba(61,98,133,0.15);color:#3d6285}
     .status-suspended{background:rgba(173,51,43,0.15);color:#ad332b}
     .status-deleted{background:rgba(122,123,117,0.2);color:#5e6059}
+    .status-pending{background:rgba(217,119,6,0.15);color:#d97706}
 
     /* Modal */
     .modal-sheet{max-height:90vh;overflow-y:auto}
@@ -235,6 +236,10 @@
             <p id="statPaid" class="font-headline font-bold text-primary" style="font-size:22px;">—</p>
             <p class="font-body text-primary mt-0.5" style="font-size:10px;font-weight:600;letter-spacing:0.03em;text-transform:uppercase;">Paid Tiers</p>
           </div>
+          <div class="bg-surface-cl p-4 rounded-xl text-center cursor-pointer hover:bg-surface-clow transition-colors" style="box-shadow:inset 0 0 0 2px rgba(217,119,6,0.25);" onclick="document.getElementById('filterStatus').value='pending';applyFilters();" title="Click to filter the list">
+            <p id="statPending" class="font-headline font-bold" style="font-size:22px;color:#d97706;">—</p>
+            <p class="font-body mt-0.5" style="font-size:10px;font-weight:600;letter-spacing:0.03em;text-transform:uppercase;color:#d97706;">Pending Signups</p>
+          </div>
         </div>
       </section>
 
@@ -281,6 +286,7 @@
 
           <select id="filterStatus" onchange="applyFilters()" class="form-select">
             <option value="active">Active</option>
+            <option value="pending">Pending Verification</option>
             <option value="suspended">Suspended</option>
             <option value="deleted">Deleted</option>
             <option value="all">All Statuses</option>
@@ -426,6 +432,12 @@
       </div>
 
       <div class="space-y-2 border-t border-surface-clow pt-4">
+        <!-- RESEND CONFIRMATION EMAIL — only shown while onboarding_complete is falsy -->
+        <button id="resendConfirmBtn" onclick="resendConfirmationEmail()" class="hidden w-full py-2.5 font-body font-semibold rounded-xl transition-colors flex items-center justify-center gap-1.5" style="font-size:12px;background:rgba(217,119,6,0.12);color:#d97706;">
+          <span class="material-symbols-outlined" style="font-size:16px;">mail</span>
+          <span>Resend Confirmation Email</span>
+        </button>
+
         <!-- NOTIFY BUTTON IN MODAL (PATTERN A ROUTING) -->
         <a id="modalNotifyBtn" href="#" class="w-full py-2.5 bg-primary/10 hover:bg-primary/20 text-primary font-body font-semibold rounded-xl transition-colors flex items-center justify-center gap-1.5" style="font-size:12px;">
           <span class="material-symbols-outlined" style="font-size:16px;">send</span>
@@ -733,6 +745,7 @@ function renderStats() {
   var countries = {}
   var tierCounts = { free: 0, warrior: 0, commander: 0, legacy: 0 }
   var paidCount = 0
+  var pendingCount = 0
 
   activeUsers.forEach(function(u) {
     if (u.country && u.country.trim()) {
@@ -747,6 +760,7 @@ function renderStats() {
     }
 
     if (tr !== 'free') paidCount++
+    if (!u.onboarding_complete) pendingCount++
   })
 
   document.getElementById('statTotal').textContent = activeUsers.length
@@ -756,6 +770,7 @@ function renderStats() {
   document.getElementById('statLegacy').textContent = tierCounts.legacy || 0
   document.getElementById('statCountries').textContent = Object.keys(countries).length
   document.getElementById('statPaid').textContent = paidCount
+  document.getElementById('statPending').textContent = pendingCount
   document.getElementById('totalCount').textContent = activeUsers.length + ' active users'
 }
 
@@ -776,6 +791,14 @@ function applyFilters() {
 
   filteredUsers = allUsers.filter(function(u) {
     if (status === 'active' && (u.deleted_at || u.is_suspended)) return false
+    // "Pending Verification" = signed up (a profiles row exists) but never finished
+    // onboarding — either they never confirmed their email at all, or they confirmed and
+    // abandoned onboarding partway. profiles has no direct signal distinguishing those two
+    // cases from each other (email confirmation status lives in Supabase's protected
+    // auth.users table, not exposed here) — onboarding_complete is the closest proxy we
+    // have, and is the right one to act on either way: "Resend confirmation email" helps
+    // the first case and is a harmless no-op for the second.
+    if (status === 'pending' && (u.onboarding_complete || u.deleted_at)) return false
     if (status === 'suspended' && (!u.is_suspended || u.deleted_at)) return false
     if (status === 'deleted' && !u.deleted_at) return false
     if (q) {
@@ -870,13 +893,16 @@ function buildUserRow(u) {
   var initials = name.substring(0,2).toUpperCase()
   var level = getAvatarLevel(u)
   var tier = u.subscription_tier || 'free'
+  var pendingBadge = (!u.onboarding_complete && !u.deleted_at)
+    ? ' <span class="status-pill status-pending">Pending</span>'
+    : ''
 
   var tr = document.createElement('tr')
   tr.className = 'user-row'
   tr.onclick = function() { openUserModal(u.id) }
 
   tr.innerHTML =
-    '<td class="px-5 py-3"><div class="flex items-center gap-3"><div class="w-9 h-9 rounded-xl signature-gradient flex items-center justify-center text-on-primary font-headline font-bold" style="font-size:12px;">' + initials + '</div><div><p class="font-body font-semibold text-on-surface" style="font-size:13px;">' + escapeHtml(name) + '</p><p class="font-body text-outline" style="font-size:11px;">' + escapeHtml(email) + '</p></div></div></td>'
+    '<td class="px-5 py-3"><div class="flex items-center gap-3"><div class="w-9 h-9 rounded-xl signature-gradient flex items-center justify-center text-on-primary font-headline font-bold" style="font-size:12px;">' + initials + '</div><div><p class="font-body font-semibold text-on-surface" style="font-size:13px;">' + escapeHtml(name) + pendingBadge + '</p><p class="font-body text-outline" style="font-size:11px;">' + escapeHtml(email) + '</p></div></div></td>'
     + '<td class="px-4 py-3 hidden md:table-cell"><span class="tier-badge ' + getTierClass(tier) + '">' + escapeHtml(getTierLabel(tier)) + '</span></td>'
     + '<td class="px-4 py-3 hidden md:table-cell"><span class="level-badge">' + escapeHtml(level) + '</span></td>'
     + '<td class="px-4 py-3 text-center hidden sm:table-cell font-body font-semibold text-on-surface" style="font-size:13px;">' + (u.total_shares||0) + '</td>'
@@ -906,8 +932,14 @@ function openUserModal(userId) {
 
   var statusRow = document.getElementById('modalStatusRow'); statusRow.innerHTML = ''
   if (user.role === 'admin') statusRow.innerHTML += '<span class="status-pill status-admin">Admin</span>'
+  if (!user.onboarding_complete && !user.deleted_at) statusRow.innerHTML += '<span class="status-pill status-pending">Pending Verification</span>'
   if (user.is_suspended) statusRow.innerHTML += '<span class="status-pill status-suspended">Suspended</span>'
   if (user.deleted_at) statusRow.innerHTML += '<span class="status-pill status-deleted">Deleted</span>'
+
+  // Resend confirmation email is only relevant/shown while the account is still pending —
+  // harmless either way, but no reason to offer it once someone's already fully onboarded.
+  var resendBtn = document.getElementById('resendConfirmBtn')
+  if (resendBtn) resendBtn.classList.toggle('hidden', !!user.onboarding_complete || !!user.deleted_at)
 
   // Hydrate Stat Cards
   document.getElementById('modalShares').textContent = user.total_shares || 0
@@ -1012,6 +1044,25 @@ function confirmToggleSuspend() {
   confirmAction = { type: 'suspend', state: susp }
   showConfirm(susp ? 'Suspend User?' : 'Unsuspend User?', 'Control app access.', susp ? 'Suspend' : 'Unsuspend', 'block')
 }
+
+// The most common reason a signup never finishes: the confirmation email never arrived,
+// got caught in spam, or the link expired. There's no custom welcome/transactional email in
+// this app at all — this resends Supabase's own built-in confirmation email, the same one
+// sent at signup, via the client SDK (no backend/service-role needed for this call).
+async function resendConfirmationEmail() {
+  if (!selectedUser || !selectedUser.email) { showToast('No email on file for this user', true); return }
+  var btn = document.getElementById('resendConfirmBtn')
+  if (btn) btn.disabled = true
+  try {
+    var { error } = await supabaseClient.auth.resend({ type: 'signup', email: selectedUser.email })
+    if (error) throw error
+    showToast('Confirmation email resent to ' + selectedUser.email)
+  } catch (e) {
+    showToast(e.message || 'Could not resend confirmation email', true)
+  } finally {
+    if (btn) btn.disabled = false
+  }
+}
 function confirmDelete() {
   confirmAction = { type: 'delete' }
   showConfirm('Delete User?', 'Soft delete this user profile.', 'Delete', 'delete')
@@ -1085,5 +1136,6 @@ async function init() {
 }
 init()
 </script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a72ee2ee6ba9f426',t:'MTc5ODc3ODg1MQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a72ee2ee6ba9f426',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
