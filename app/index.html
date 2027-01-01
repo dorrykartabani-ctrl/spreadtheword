@@ -124,13 +124,6 @@
     .anim-actions{opacity:0}
     .anim-actions.go{animation:fadeUp 0.8s ease-out forwards}
 
-    /* CTA ambient glow */
-    @keyframes ctaGlow{
-      0%,100%{box-shadow:0 4px 20px rgba(61,98,133,0.25)}
-      50%{box-shadow:0 8px 32px rgba(61,98,133,0.45)}
-    }
-    .cta-pulse{animation:ctaGlow 3.5s ease-in-out infinite}
-
     /* Arrow slide */
     @keyframes arrowSlide{
       0%,88%,100%{transform:translateX(0)}
@@ -261,6 +254,15 @@
 
 <div class="app-container content-layer">
 
+  <!-- Floating Like — top-right corner, icon-only. There's no header bar on this page at
+       all (the quote floats directly over the full-bleed background), so this sits directly
+       over the photo like the other frosted circular controls already used elsewhere. -->
+  <button id="likeBtn" onclick="handleLike()" class="anim-actions absolute z-20" style="top:calc(env(safe-area-inset-top) + 16px);right:20px;">
+    <div id="likeCircle" class="action-icon-circle">
+      <span id="likeIcon" class="material-symbols-outlined" style="font-size:22px;">favorite</span>
+    </div>
+  </button>
+
   <!-- MAIN -->
   <main class="flex-1 px-8 pt-16 pb-32 flex flex-col">
 
@@ -292,26 +294,21 @@
     <!-- ═══ ACTION ZONE ═══ -->
     <section class="flex flex-col items-center gap-5">
 
-      <!-- Row 1: Primary CTA -->
+      <!-- Row 1: Primary CTA — same full-size tap target as before, but a translucent/
+           frosted treatment instead of a solid gradient fill so it reads as a floating
+           control over the photo rather than competing with the quote for attention. -->
       <button id="ctaBtn" onclick="handleCta()"
-        class="anim-cta w-full h-14 rounded-xl signature-gradient text-on-primary font-headline
-        font-bold active:scale-[0.97] transition-transform
+        class="anim-cta w-full h-14 rounded-xl text-white font-headline
+        font-bold active:scale-[0.97] transition-transform text-shadow-soft
         flex items-center justify-center gap-2"
-        style="font-size:16px;">
+        style="font-size:16px;background:rgba(255,255,255,0.14);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,0.35);">
         <span>Spread The Word</span>
         <span id="ctaArrow" class="cta-arrow" style="font-size:18px;line-height:1;">→</span>
       </button>
 
-      <!-- Row 2: Secondary icons (Share removed — Quick Share is reachable via Studio) -->
+      <!-- Row 2: Secondary icons (Share removed — Quick Share is reachable via Studio; Like
+           moved to a floating top-right corner button, see near the top of app-container) -->
       <div id="secondaryActions" class="anim-actions flex items-center justify-center gap-2">
-
-        <!-- Like -->
-        <button id="likeBtn" onclick="handleLike()" class="action-icon-btn">
-          <div id="likeCircle" class="action-icon-circle">
-            <span id="likeIcon" class="material-symbols-outlined" style="font-size:22px;">favorite</span>
-          </div>
-          <span class="action-icon-label">Like</span>
-        </button>
 
         <!-- Context -->
         <button id="contextBtn" onclick="openContext()" class="action-icon-btn">
@@ -743,19 +740,25 @@ function setFallbackQuote() {
 // ════════════════════════════════════════════
 // ANIMATIONS
 // ════════════════════════════════════════════
+// This sequence only starts once the quote data has already loaded (see loadTodaysQuote),
+// so its delays stack directly on top of real network time. The previous timeline ran all
+// the way out to 2.4s before the CTA/action icons even became visible or tappable — on top
+// of however long the fetch itself took, that reads as the page being slow to load even
+// when the data arrived quickly. Compressed to finish well under 1s, keeping the same
+// staggered order/feel, just far less of a wait before the page is actually usable.
 function startEntranceAnimation() {
-  setTimeout(function() { var m=document.getElementById('animMark');if(m)m.classList.add('go') }, 200)
-  setTimeout(function() { var q=document.getElementById('quoteText');if(q)q.classList.add('go') }, 600)
+  setTimeout(function() { var m=document.getElementById('animMark');if(m)m.classList.add('go') }, 80)
+  setTimeout(function() { var q=document.getElementById('quoteText');if(q)q.classList.add('go') }, 220)
   setTimeout(function() {
     var s=document.getElementById('quoteRef'), l=document.getElementById('animLine')
     if(s)s.classList.add('go');if(l)l.classList.add('go')
-  }, 1400)
+  }, 480)
   setTimeout(function() {
     var c=document.getElementById('ctaBtn')
-    if(c){c.classList.add('go');c.classList.add('cta-pulse')}
-  }, 2000)
-  setTimeout(function() { var s=document.getElementById('secondaryActions');if(s)s.classList.add('go') }, 2300)
-  setTimeout(function() { document.querySelectorAll('.anim-actions').forEach(function(el){el.classList.add('go')}) }, 2400)
+    if(c){c.classList.add('go')}
+  }, 620)
+  setTimeout(function() { var s=document.getElementById('secondaryActions');if(s)s.classList.add('go') }, 700)
+  setTimeout(function() { document.querySelectorAll('.anim-actions').forEach(function(el){el.classList.add('go')}) }, 720)
 }
 
 // ════════════════════════════════════════════
@@ -1040,9 +1043,15 @@ function generateQuickShareImage() {
           ctx.fillText(lines[j], 540, startY + (j * lineHeight))
         }
 
-        // Source reference
+        // Source reference — sized relative to the quote's own auto-fit font size (which
+        // ranges 40-60px depending on quote length) instead of a fixed 28px. A fixed size
+        // meant the quote-to-source ratio swung anywhere from ~2.1:1 (short quotes) down to
+        // ~1.4:1 (long quotes) with no consistency, and was always on the small side at
+        // normal social-feed thumbnail viewing scale. This keeps the ratio roughly constant
+        // at ~70-75% of the quote size, with a floor so it's never too small to read.
         ctx.shadowBlur = 8
-        ctx.font = 'bold 28px "Plus Jakarta Sans", sans-serif'
+        var sourceFontSize = Math.max(30, Math.round(fontSize * 0.7))
+        ctx.font = 'bold ' + sourceFontSize + 'px "Plus Jakarta Sans", sans-serif'
         ctx.fillStyle = '#b0d5fe'
         var refY = startY + (lines.length * lineHeight) + 40
         ctx.fillText('— ' + quoteSource.toUpperCase(), 540, refY)
@@ -1265,6 +1274,6 @@ var _styleEl = document.createElement('style')
 _styleEl.textContent = '@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}'
 document.head.appendChild(_styleEl)
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a677b8bd899baae4',t:'MTc5Njg1ODIyOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a677b8bd899baae4',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a72f28faa9ede7ea',t:'MTc5ODc4MTcyMA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a72f28faa9ede7ea',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
